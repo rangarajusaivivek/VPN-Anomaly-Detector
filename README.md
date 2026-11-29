@@ -39,19 +39,16 @@ VPN Session Logs  →  Feature Extraction  →  Anomaly Detection  →  Alert / 
 ```
 vpn-anomaly-detector/
 ├── data/
-│   ├── generate_vpn_logs.py      # Synthetic VPN log generator
-│   └── sample_logs.csv           # 500-row sample dataset
+│   └── generate_vpn_logs.py      # Synthetic VPN log generator (labelled anomalies)
 ├── detector/
-│   ├── feature_extractor.py      # Session feature engineering
-│   ├── anomaly_detector.py       # Isolation Forest + z-score model
-│   └── alert_engine.py           # Risk scoring and flagging logic
+│   └── anomaly_detector.py       # Feature extraction, Isolation Forest + z-score + rule engine
 ├── siem/
-│   └── siem_formatter.py         # Format alerts as CEF/JSON for Splunk/SIEM
-├── tests/
-│   └── test_detector.py          # Unit tests
+│   └── siem_formatter.py         # Format alerts as JSON / CEF / CSV for Splunk/SIEM
 ├── requirements.txt
 └── main.py                       # End-to-end demo
 ```
+
+`python main.py` writes `data/vpn_sessions.csv` and the `alerts/` directory at run time (both git-ignored).
 
 ---
 
@@ -64,19 +61,26 @@ pip install -r requirements.txt
 python main.py
 ```
 
-**Sample output:**
+**Output of `python main.py`** (seed 42, run 29 Nov 2026):
 ```
-[*] Loaded 1000 VPN sessions for 50 users
-[*] Training anomaly detection model...
-[+] Model trained on 800 baseline sessions
+[+] Generated 1000 sessions: 900 normal, 100 anomalies
+[2] Train: 700 sessions | Test: 300 sessions
+    True anomalies in test: 30
+[+] Detector trained on 630 baseline sessions
 
-FLAGGED SESSIONS (High Risk):
-  User: jdoe@company.com  |  Duration: 14,400s  |  Risk: 0.94  |  Reason: 8.2σ above baseline
-  User: asmith@company.com  |  Duration: 43s    |  Risk: 0.87  |  Reason: Unusual off-hours + rapid disconnect
+  Sessions scored  : 300
+  Sessions flagged : 2
+  Flag rate        : 0.7%
+  Precision        : 1.000
+  Recall           : 0.067
+  F1-Score         : 0.125
 
-[+] 23 sessions flagged out of 1000 (2.3% flag rate)
-[+] SIEM alert JSON exported to: alerts/vpn_alerts_20260811.json
+  charlie@corp.com    48,838s   0.819  long_duration
+  bob@corp.com        30,754s   0.763  long_duration
 ```
+At the default `risk_threshold=0.65` the demo is precise but misses most labelled
+anomalies (2 of 30 caught, both long sessions). Off-hours, rapid-disconnect and
+high-frequency sessions score below the threshold.
 
 ---
 
@@ -86,8 +90,15 @@ FLAGGED SESSIONS (High Risk):
 |---|---|---|
 | **Isolation Forest** | Global outlier detection | contamination=0.05 |
 | **Z-score per user** | Per-user behavioral deviation | \|z\| > 3.0 |
-| **Time-based rules** | Off-hours access (midnight–5am) | configurable |
-| **Rapid connect/disconnect** | Session < 30s (credential probe) | configurable |
+| **Off-hours rule** | Session starts before 06:00 or after 22:00 | +0.20 risk |
+| **Rapid disconnect rule** | Session < 30 s (credential probe) | +0.15 risk |
+| **Long session rule** | Session > 8 h (28,800 s) | +0.25 risk |
+| **Session burst rule** | > 10 sessions per user per day | +0.10 risk |
+
+Final risk = 0.50 × Isolation Forest + 0.30 × z-score + 0.20 × rule boosts; flagged at ≥ 0.65.
+
+The four hard rules are published as standalone Sigma detections in
+[detection-as-code/rules/vpn](https://github.com/rangarajusaivivek/detection-as-code/tree/main/rules/vpn).
 
 ---
 
