@@ -1,96 +1,153 @@
-# VPN Anomaly Detection — FUVCT
+# VPN Anomaly Detection
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Published](https://img.shields.io/badge/Published-Computers%20%26%20Security%20Journal%20(Elsevier)-red.svg)](https://www.sciencedirect.com/journal/computers-and-security)
-[![Patent](https://img.shields.io/badge/Patent-Awarded-orange.svg)]()
 
-> **Flagging Users Based on VPN Connection Time (FUVCT)**  
-> Published in **Computers and Security Journal (Elsevier)** — Peer-Reviewed  
-> Author: Sai Vivek Rangaraju | Patent Awarded
+Behavioural VPN anomaly detection with per-user baselining. Isolation Forest for
+the global view, a per-user z-score so each account is judged against its own
+habits rather than a fixed threshold, and a rule layer for the patterns you can
+simply write down. Exports SIEM-ready alerts in JSON and CEF. Sigma versions of
+the rules, mapped to MITRE ATT&CK and tested in CI, live in
+[detection-as-code](https://github.com/rangarajusaivivek/detection-as-code).
 
-## Overview
+Independent project. Builds on the idea behind my 2022 BTech capstone (FUVOT,
+VIT-AP), rewritten as a machine-learning detector.
 
-FUVCT (Flagging Users based on VPN Connection Time) is a security system that detects and flags suspicious VPN usage by analyzing session-duration anomalies using machine learning.
-
-**Key Insight:** Malicious actors (data exfiltration, insider threats, compromised credentials) exhibit statistically distinct VPN session patterns compared to legitimate users. FUVCT captures these behavioral signatures without requiring packet inspection.
-
----
-
-## How It Works
-
-```
-VPN Session Logs  →  Feature Extraction  →  Anomaly Detection  →  Alert / Flag
-     (raw)              (duration, time,         (Isolation            (SIEM
-                         frequency, etc.)         Forest + z-score)    Integration)
-```
-
-**Features extracted per session:**
-- Session duration (seconds)
-- Hour of day (behavioral context)
-- Day of week
-- Sessions per user per day
-- Duration z-score vs. user baseline
-- Deviation from user's typical session length
+Author: Sai Vivek Rangaraju
 
 ---
 
-## Repository Structure
+## Read this first: v1 shipped broken, and the repository shows both versions
+
+The first version of this detector flagged **2 of every 30 attacks** on its
+reference dataset (seed 42), and 13 of 152 across five other seeds. Its README
+quoted a precision figure of 1.000, which was true and useless — it had perfect
+precision because it almost never fired. I had never computed recall.
+
+Measuring it properly turned up three defects, all of the same kind: **a
+threshold chosen in the abstract and never compared against the data it had to
+fire on.**
+
+1. **The rule layer could not reach the alert threshold.** v1 scored sessions as
+   `0.50 * isolation_forest + 0.30 * z_score + 0.20 * rule_boost`. `rule_boost`
+   maxes at 0.70, so after its weight the whole rule layer could contribute at
+   most **0.14** against an alert threshold of **0.65**. A session could trip an
+   explicit rule and score nowhere near an alarm. Three of the four rules had
+   never fired once.
+
+2. **The generator did not contain one of the attacks it labelled.** The
+   high-frequency rule fires above 10 sessions per user per day. The labelled
+   high-frequency sessions peaked at **8**, median 3; the whole dataset peaked at
+   **9**. The rule was unsatisfiable by construction, because the generator set a
+   short duration on a *single* session and called it a scripted burst.
+
+3. **Rapid-disconnect sessions were generated outside their own rule.** Durations
+   are drawn uniformly from 5 to 45 seconds; the rule fires below 30, so about
+   a third of labelled sessions (9 of 23 in the seed-42 dataset) sit in the
+   30–45 second band and cannot trip it. That is why the class still tops out
+   around 68% recall.
+
+Both detectors and both generators are in the repository so the comparison is
+reproducible, and `benchmark.py` prints every number below.
+
+## Measured results
+
+5 seeds (0–4), each generating its own dataset, 70/30 split, alert threshold
+0.65, synthetic data. Metrics are averaged over seeds; per-class counts are
+summed.
+
+**On the original generator** — the high-frequency attack is effectively absent
+from the data:
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Precision | 1.000 | 0.830 |
+| Recall | 0.088 | **0.664** |
+| F1 | 0.159 | **0.725** |
+| False-positive rate | 0.0000 | 0.0192 |
+| Average precision | 0.556 | **0.815** |
+
+**On the fixed generator** — all four attacks present:
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Precision | 1.000 | 0.832 |
+| Recall | 0.100 | **0.926** |
+| F1 | 0.181 | **0.866** |
+| False-positive rate | 0.0000 | 0.0183 |
+| Average precision | 0.734 | **0.950** |
+
+Per attack class, at threshold 0.65, totals over 5 seeds on the fixed generator:
+
+| Attack class | v1 | v2 |
+| --- | --- | --- |
+| Long duration | 14/28 (50%) | 28/28 (100%) |
+| Off hours | 0/26 (0%) | 26/26 (100%) |
+| Rapid disconnect | 0/34 (0%) | 23/34 (68%) |
+| High frequency | 0/68 (0%) | 68/68 (100%) |
+
+Note what fixing the data alone did for v1: recall 0.088 → 0.100. It barely
+moved. The scoring defect was the dominant problem, and the broken
+generator had been concealing how bad it was by never exercising three rules.
+
+v2 pays a real price — a 1.8% false-positive rate and precision of 0.83, where v1
+had none and 1.000. That is the correct trade. A detector with no false positives
+and 9% recall is not cautious;
+it is an off switch with a dashboard.
+
+## What changed in v2
+
+Rules became first-class detections carrying their own calibrated confidence, and
+the score takes the strongest signal instead of a blend:
 
 ```
-vpn-anomaly-detector/
-├── data/
-│   ├── generate_vpn_logs.py      # Synthetic VPN log generator
-│   └── sample_logs.csv           # 500-row sample dataset
-├── detector/
-│   ├── feature_extractor.py      # Session feature engineering
-│   ├── anomaly_detector.py       # Isolation Forest + z-score model
-│   └── alert_engine.py           # Risk scoring and flagging logic
-├── siem/
-│   └── siem_formatter.py         # Format alerts as CEF/JSON for Splunk/SIEM
-├── tests/
-│   └── test_detector.py          # Unit tests
-├── requirements.txt
-└── main.py                       # End-to-end demo
+risk = max(behavioural_blend, best_rule_confidence)
 ```
 
----
+A rule hit now alerts regardless of what Isolation Forest thinks, which is how a
+rule is supposed to behave. The unsupervised blend still handles sessions no rule
+describes.
 
-## Quick Start
+## How it works
+
+```
+VPN session logs  ->  feature extraction  ->  scoring  ->  alert
+     (raw)            duration, hour,         Isolation      JSON / CEF
+                      sessions/day,           Forest +       for Splunk,
+                      per-user z-score        rules          ArcSight
+```
+
+Features per session: duration, hour of day, day of week, sessions per user per
+day, duration z-score against that user's own baseline, and deviation from their
+typical session length.
+
+## Run it
 
 ```bash
-git clone https://github.com/rangarajusaivivek/VPN-Anomaly-Detector
-cd VPN-Anomaly-Detector
 pip install -r requirements.txt
-python main.py
+
+python main.py          # end-to-end demo: generate, score, export alerts
+python benchmark.py     # reproduce every number in this README
 ```
 
-**Sample output:**
+## Layout
+
 ```
-[*] Loaded 1000 VPN sessions for 50 users
-[*] Training anomaly detection model...
-[+] Model trained on 800 baseline sessions
-
-FLAGGED SESSIONS (High Risk):
-  User: jdoe@company.com  |  Duration: 14,400s  |  Risk: 0.94  |  Reason: 8.2σ above baseline
-  User: asmith@company.com  |  Duration: 43s    |  Risk: 0.87  |  Reason: Unusual off-hours + rapid disconnect
-
-[+] 23 sessions flagged out of 1000 (2.3% flag rate)
-[+] SIEM alert JSON exported to: alerts/vpn_alerts_20260811.json
+detector/anomaly_detector.py     v1 scorer, kept for comparison
+detector/detector_v2.py          v2 scorer: rules as first-class detections
+data/generate_vpn_logs.py        original generator
+data/generate_vpn_logs_v2.py     fixed generator: real high-frequency bursts
+siem/siem_formatter.py           JSON, CEF and CSV alert export
+benchmark.py                     reproduces the results table
+main.py                          end-to-end demo
 ```
 
----
+## Limitations
 
-## Detection Methodology
+This is synthetic data from the generators in this repository, about 300 test sessions
+per seed. The results show the scoring is sound and the rules are reachable. They
+say nothing about real VPN traffic, where base rates, noise and the definition of
+normal are all harder.
 
-| Method | Use Case | Threshold |
-|---|---|---|
-| **Isolation Forest** | Global outlier detection | contamination=0.05 |
-| **Z-score per user** | Per-user behavioral deviation | \|z\| > 3.0 |
-| **Time-based rules** | Off-hours access (midnight–5am) | configurable |
-| **Rapid connect/disconnect** | Session < 30s (credential probe) | configurable |
-
----
-
-## Technologies
-
-`Python` `scikit-learn` `pandas` `NumPy` `Splunk CEF` `JSON`
+Rapid disconnect remains around 68% because its rule and its generator disagree about
+what "rapid" means. I have left that visible rather than tuning the threshold
+until the number looked better.
