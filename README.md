@@ -49,6 +49,9 @@ fire on.**
 Both detectors and both generators are in the repository so the comparison is
 reproducible, and `benchmark.py` prints every number below.
 
+The full story is in the write-up:
+[I measured my own anomaly detector. It was catching 2 of every 30 attacks.](https://rangarajusaivivek.github.io/writing/measuring-my-own-detector.html)
+
 ## Measured results
 
 5 seeds (0–4), each generating its own dataset, 70/30 split, alert threshold
