@@ -4,7 +4,7 @@ VPN Session Anomaly Detector
 Hybrid detection: Isolation Forest (global) + per-user z-score + rule engine.
 Outputs risk scores [0.0–1.0] and flags sessions above threshold.
 
-Author: Sai Vivek Rangaraju | Computers and Security Journal (Elsevier)
+Author: Sai Vivek Rangaraju
 """
 
 import numpy as np

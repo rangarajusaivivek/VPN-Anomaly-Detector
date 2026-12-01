@@ -6,7 +6,7 @@ Formats VPN anomaly alerts as:
   - CEF (ArcSight, Splunk, QRadar)
   - CSV summary report
 
-Author: Sai Vivek Rangaraju | Computers and Security Journal (Elsevier)
+Author: Sai Vivek Rangaraju
 """
 
 import json
@@ -62,7 +62,7 @@ def to_cef_alerts(alerts_df: pd.DataFrame, output_path: str) -> str:
             f"rt={str(row['timestamp'])}"
         )
         cef_line = (
-            f"CEF:0|FUVCT|VPNAnomalyDetector|1.0|"
+            f"CEF:0|SaiVivekRangaraju|VPNAnomalyDetector|1.0|"
             f"VPN_ANOMALY|Suspicious VPN Session Detected|"
             f"{severity}|{ext}"
         )

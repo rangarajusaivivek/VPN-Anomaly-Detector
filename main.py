@@ -1,10 +1,9 @@
 """
-VPN Anomaly Detection — FUVCT Demo
-====================================
+VPN Anomaly Detection — Demo
+============================
 End-to-end: generate logs → extract features → detect anomalies → export SIEM alerts
 
 Author: Sai Vivek Rangaraju
-Published: Computers and Security Journal (Elsevier) | Patent Awarded
 """
 
 import os
@@ -16,8 +15,8 @@ from siem.siem_formatter import to_json_alerts, to_cef_alerts, to_csv_report
 
 def main():
     print("\n" + "="*60)
-    print("  VPN ANOMALY DETECTION — FUVCT")
-    print("  Sai Vivek Rangaraju | Computers & Security (Elsevier)")
+    print("  VPN ANOMALY DETECTION")
+    print("  Sai Vivek Rangaraju")
     print("="*60 + "\n")
 
     # Step 1: Generate / load data

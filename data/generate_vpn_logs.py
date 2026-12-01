@@ -6,7 +6,7 @@ Generates realistic VPN session logs with embedded anomalies for testing.
 Normal users: sessions 600–7200s, business hours, consistent patterns
 Anomalous sessions: extreme duration, off-hours, rapid disconnect
 
-Author: Sai Vivek Rangaraju | Computers and Security Journal (Elsevier)
+Author: Sai Vivek Rangaraju
 """
 
 import numpy as np
