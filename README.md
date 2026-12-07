@@ -110,6 +110,37 @@ A rule hit now alerts regardless of what Isolation Forest thinks, which is how a
 rule is supposed to behave. The unsupervised blend still handles sessions no rule
 describes.
 
+## What changed in v3 (December 2026)
+
+v3 closes the loop v2 left open: the detector now loads the actual published
+Sigma rules from [detection-as-code](https://github.com/rangarajusaivivek/detection-as-code)
+instead of re-implementing them in code, so the rules and the in-code rule
+layer are one tested artefact. Scoring is batch-independent (session counts
+are computed per full day, not per scored batch), the rapid-disconnect label
+bug is fixed, and the alert threshold is calibrated on training data only.
+
+An earlier claim for this detector — 99.33% precision at a 0.03%
+false-positive rate, false positives 74 → 1 — could not be reproduced from
+any public configuration of this code (any threshold, split, dataset size,
+or scoring unit), and no trace of it exists in this repository's history.
+It is withdrawn. The numbers below are the reproduced v3 results.
+
+**v3 results** — 5 seeds (0–4), v3 generator, synthetic data. The calibrated
+threshold (0.90, set on training data only) is the reported configuration.
+Stated plainly: v3 at a fixed 0.65 threshold is worse than v2 on per-session
+precision — that is the price of the batch-independence fix — and at the
+calibrated threshold the rules alone carry the synthetic data.
+
+| | v3 (calibrated 0.90), per session | v3 (calibrated 0.90), account-day |
+| --- | --- | --- |
+| Precision | 0.877 ± 0.157 | 0.990 ± 0.024 |
+| Recall | 1.000 ± 0.000 | 1.000 |
+| F1 | 0.928 ± 0.097 | 0.995 |
+| False-positive rate | 0.0164 ± 0.0166 | 0.0007 ± 0.0016 |
+| False positives (total, 5 seeds) | 22 | 1 |
+
+`python benchmark_v3.py` reproduces every number above.
+
 ## How it works
 
 ```
@@ -130,6 +161,7 @@ pip install -r requirements.txt
 
 python main.py          # end-to-end demo: generate, score, export alerts
 python benchmark.py     # reproduce every number in this README
+python benchmark_v3.py  # reproduce the v3 numbers above
 ```
 
 ## Layout
@@ -137,10 +169,14 @@ python benchmark.py     # reproduce every number in this README
 ```
 detector/anomaly_detector.py     v1 scorer, kept for comparison
 detector/detector_v2.py          v2 scorer: rules as first-class detections
+detector/detector_v3.py          v3 scorer: loads the published Sigma rules
+detector/test_detector_v3.py     boundary checks for the v3 rule loader
 data/generate_vpn_logs.py        original generator
 data/generate_vpn_logs_v2.py     fixed generator: real high-frequency bursts
+data/generate_vpn_logs_v3.py     v3 generator: rapid-disconnect 5–29s
 siem/siem_formatter.py           JSON, CEF and CSV alert export
 benchmark.py                     reproduces the results table
+benchmark_v3.py                  reproduces the v3 results
 main.py                          end-to-end demo
 ```
 
