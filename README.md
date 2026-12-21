@@ -14,6 +14,8 @@ VIT-AP), rewritten as a machine-learning detector.
 
 Author: Sai Vivek Rangaraju
 
+Preprint: "When the Rules Could Not Fire: Measuring and Repairing a Hybrid VPN Anomaly Detector" — https://doi.org/10.5281/zenodo.25315272
+
 ---
 
 ## Read this first: v1 shipped broken, and the repository shows both versions
